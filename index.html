@@ -1,228 +1,367 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>Uzbek Driver</title>
+  <title>Uzbek Driver — Tashkent</title>
   <style>
-    body { margin: 0; overflow: hidden; background: #87CEEB; font-family: sans-serif; }
+    body { margin: 0; overflow: hidden; background: #87CEEB; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+    canvas { display: block; }
     #menu {
-      position: fixed; inset: 0; background: rgba(15,20,30,0.85);
+      position: fixed; inset: 0; background: rgba(15, 20, 30, 0.85);
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      color: #fff; z-index: 10; text-align: center;
+      color: #fff; z-index: 10; text-align: center; padding: 20px;
     }
-    #menu h1 { color: #00d2ff; margin-bottom: 5px; }
-    .car-list { display: flex; gap: 10px; margin: 20px 0; }
+    #menu h1 { color: #00d2ff; font-size: 34px; margin-bottom: 5px; letter-spacing: 2px; }
+    .car-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 20px 0; }
     .car-btn {
       padding: 12px 20px; border: 2px solid #00d2ff; background: transparent;
-      color: #fff; border-radius: 10px; font-size: 16px;
+      color: #fff; border-radius: 10px; font-size: 16px; cursor: pointer;
     }
     .car-btn.active { background: #00d2ff; color: #000; font-weight: bold; }
     #play-btn {
       padding: 15px 45px; font-size: 20px; font-weight: bold; border: none;
-      border-radius: 30px; background: #28a745; color: #fff;
+      border-radius: 30px; background: #28a745; color: #fff; cursor: pointer;
     }
     #loading {
-      position: fixed; top: 15px; left: 50%; transform: translateX(-50%);
-      background: rgba(0,0,0,0.8); color: #00d2ff; padding: 8px 16px;
-      border-radius: 20px; font-size: 13px; z-index: 20;
+      position: fixed; top: 65px; left: 50%; transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.78); color: #00d2ff; padding: 7px 14px;
+      border-radius: 16px; font-size: 12px; z-index: 20; white-space: nowrap;
     }
     #hud {
       position: fixed; top: 15px; left: 15px; right: 15px;
-      display: flex; justify-content: space-between; color: #fff; z-index: 5;
+      display: flex; justify-content: space-between; color: #fff; z-index: 5; pointer-events: none;
     }
-    .box { background: rgba(0,0,0,0.65); padding: 10px 16px; border-radius: 10px; border: none; color: #fff; font-size: 16px; }
+    .box {
+      pointer-events: auto; background: rgba(0, 0, 0, 0.65); padding: 10px 16px;
+      border-radius: 12px; border: none; color: #fff; font-size: 16px; font-weight: bold;
+    }
     .controls {
       position: fixed; bottom: 25px; width: 100%; display: flex;
-      justify-content: space-between; padding: 0 20px; box-sizing: border-box; z-index: 5;
+      justify-content: space-between; padding: 0 20px; box-sizing: border-box; z-index: 5; pointer-events: none;
     }
-    .group { display: flex; gap: 15px; }
+    .group { display: flex; gap: 15px; pointer-events: auto; }
     .ctrl {
-      width: 65px; height: 65px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.2);
-      background: rgba(0,0,0,0.55); color: #fff; font-size: 22px; user-select: none;
+      width: 68px; height: 68px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25);
+      background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 24px; user-select: none; -webkit-user-select: none;
     }
+    .ctrl:active { background: rgba(0, 210, 255, 0.5); }
   </style>
   <script src="./three.min.js"></script>
   <script src="./GLTFLoader.js"></script>
 </head>
 <body>
-  <div id="loading">Запуск...</div>
+  <div id="loading">Подготовка города...</div>
+
   <div id="menu">
     <h1>UZBEK DRIVER</h1>
     <p>Ташкент • Выбери машину</p>
     <div class="car-list" id="car-list"></div>
     <button id="play-btn">ПОЕХАЛИ</button>
   </div>
+
   <div id="hud" style="display:none;">
     <div class="box"><span id="speed-val">0</span> км/ч</div>
     <button class="box" id="garage-btn">Гараж</button>
   </div>
+
   <div class="controls" id="controls" style="display:none;">
-    <div class="group"><button class="ctrl" id="left">◀</button><button class="ctrl" id="right">▶</button></div>
-    <div class="group"><button class="ctrl" id="down">▼</button><button class="ctrl" id="up">▲</button></div>
+    <div class="group">
+      <button class="ctrl" id="left">◀</button>
+      <button class="ctrl" id="right">▶</button>
+    </div>
+    <div class="group">
+      <button class="ctrl" id="down">▼</button>
+      <button class="ctrl" id="up">▲</button>
+    </div>
   </div>
+
   <script>
     const log = document.getElementById('loading');
-    window.onerror = (m) => { log.style.color = '#ff5555'; log.textContent = 'Ошибка: ' + m; };
 
     const CARS = [
-      { name: 'Cobalt',  file: './models/cobalt/scene.gltf', max: 1.15, color: 0xffffff, rot: 0 },
-      { name: 'Gentra',  file: './models/gentra/scene.gltf', max: 1.20, color: 0x111111, rot: 0 },
-      { name: 'Nexia 2', file: './models/nexia2/scene.gltf', max: 1.05, color: 0xcccccc, rot: 0 }
+      {
+        name: 'Cobalt',
+        paths: ['./models/cobalt/scene.gltf', './models/Cobalt/scene.gltf', './models/cobalt.glb'],
+        max: 1.15, color: 0xffffff, rot: 0
+      },
+      {
+        name: 'Gentra',
+        paths: ['./models/gentra/scene.gltf', './models/Gentra/scene.gltf', './models/gentra.glb'],
+        max: 1.20, color: 0x1a1a1a, rot: 0
+      },
+      {
+        name: 'Nexia 2',
+        paths: ['./models/nexia2/scene.gltf', './models/nexia 2/scene.gltf', './models/Nexia 2/scene.gltf', './models/Nexia2/scene.gltf'],
+        max: 1.05, color: 0xd0d0d0, rot: 0
+      }
     ];
+
     let sel = CARS[0], playing = false, speed = 0;
 
+    // 1. Рендер с Retina-чёткостью
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x87ceeb);
-    scene.fog = new THREE.Fog(0x87ceeb, 100, 600);
+    scene.fog = new THREE.Fog(0x87ceeb, 120, 650);
 
     const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1500);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(innerWidth, innerHeight);
     document.body.appendChild(renderer.domElement);
 
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.5));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.2);
-    sun.position.set(100, 200, 100);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.6));
+    const sun = new THREE.DirectionalLight(0xfff5e4, 1.4);
+    sun.position.set(120, 250, 120);
     scene.add(sun);
 
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000), new THREE.MeshStandardMaterial({ color: 0x4b5d46 }));
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(5000, 5000),
+      new THREE.MeshStandardMaterial({ color: 0x3b4d36, roughness: 0.95 })
+    );
     ground.rotation.x = -Math.PI / 2;
     scene.add(ground);
 
-    const carBox = new THREE.Group();
-    scene.add(carBox);
-    const loader = THREE.GLTFLoader ? new THREE.GLTFLoader() : null;
+    // 2. Мгновенный город (улицы, перекрёстки, разметка и дома) — работает без интернета
+    const cityGroup = new THREE.Group();
+    scene.add(cityGroup);
 
-    function loadCar(c) {
-      while (carBox.children.length) carBox.remove(carBox.children[0]);
-      const fb = new THREE.Mesh(new THREE.BoxGeometry(2, 1.1, 4.2), new THREE.MeshStandardMaterial({ color: c.color }));
-      fb.position.y = 0.55;
-      carBox.add(fb);
+    function buildStarterCity() {
+      const roadMat = new THREE.MeshStandardMaterial({ color: 0x26282a });
+      const stripeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const wallMats = [
+        new THREE.MeshStandardMaterial({ color: 0xe6dfd3 }),
+        new THREE.MeshStandardMaterial({ color: 0xd5cbb8 }),
+        new THREE.MeshStandardMaterial({ color: 0xc9beab })
+      ];
+      const edgeMat = new THREE.LineBasicMaterial({ color: 0x7a7267 });
 
-      if (!loader) { log.textContent = 'Ошибка: замени GLTFLoader.js!'; return; }
-      loader.load(c.file, (gltf) => {
-        carBox.remove(fb);
-        const m = gltf.scene;
-        const b = new THREE.Box3().setFromObject(m);
-        const s = b.getSize(new THREE.Vector3());
-        const max = Math.max(s.x, s.y, s.z);
-        if (max > 0) m.scale.setScalar(4.4 / max);
-        const sb = new THREE.Box3().setFromObject(m);
-        const ctr = sb.getCenter(new THREE.Vector3());
-        m.position.set(-ctr.x, -sb.min.y, -ctr.z);
-        m.rotation.y = c.rot;
-        carBox.add(m);
-        log.textContent = 'Модель загружена: ' + c.name;
-        setTimeout(() => log.style.display = 'none', 1500);
-      }, undefined, () => { log.style.display = 'block'; log.textContent = 'Не найден: ' + c.file; });
-    }
+      const blockSize = 90;
+      const roadW = 16;
 
-    const list = document.getElementById('car-list');
-    CARS.forEach((c, i) => {
-      const b = document.createElement('button');
-      b.className = 'car-btn' + (i === 0 ? ' active' : '');
-      b.textContent = c.name;
-      b.onclick = () => {
-        document.querySelectorAll('.car-btn').forEach(x => x.classList.remove('active'));
-        b.classList.add('active'); sel = c; loadCar(c);
-      };
-      list.appendChild(b);
-    });
-    loadCar(sel);
+      for (let i = -5; i <= 5; i++) {
+        const pos = i * blockSize;
+        // Дороги вдоль Z и X
+        const rz = new THREE.Mesh(new THREE.PlaneGeometry(roadW, 1000), roadMat);
+        rz.rotation.x = -Math.PI / 2;
+        rz.position.set(pos, 0.02, 0);
+        cityGroup.add(rz);
 
-    async function loadOSM() {
-      log.textContent = 'Загрузка Ташкента...';
-      const LAT = 41.3111, LON = 69.2797;
-      const q = `[out:json][timeout:25];(way["building"](around:600,${LAT},${LON});way["highway"](around:600,${LAT},${LON}););out body;>;out skel qt;`;
-      try {
-        const res = await fetch('https://' + 'overpass-api.de/api/interpreter', {
-          method: 'POST', body: 'data=' + encodeURIComponent(q)
-        });
-        const data = await res.json();
-        const nodes = {};
-        data.elements.forEach(e => { if (e.type === 'node') nodes[e.id] = e; });
-        const bMat = new THREE.MeshStandardMaterial({ color: 0xd9d2c5 });
-        const rMat = new THREE.MeshStandardMaterial({ color: 0x2b2b2b });
-        const toM = (la, lo) => ({ x: (lo - LON) * 111320 * Math.cos(LAT * Math.PI / 180), z: -(la - LAT) * 110540 });
+        const rx = new THREE.Mesh(new THREE.PlaneGeometry(1000, roadW), roadMat);
+        rx.rotation.x = -Math.PI / 2;
+        rx.position.set(0, 0.02, pos);
+        cityGroup.add(rx);
 
-        data.elements.forEach(e => {
-          if (e.type !== 'way' || !e.nodes) return;
-          const pts = e.nodes.map(id => nodes[id]).filter(Boolean).map(n => toM(n.lat, n.lon));
-          if (e.tags && e.tags.building && pts.length >= 3) {
-            const sh = new THREE.Shape();
-            sh.moveTo(pts[0].x, -pts[0].z);
-            for (let i = 1; i < pts.length; i++) sh.lineTo(pts[i].x, -pts[i].z);
-            const h = (parseInt(e.tags['building:levels']) || 4) * 3.5;
-            const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false });
-            g.rotateX(-Math.PI / 2);
-            scene.add(new THREE.Mesh(g, bMat));
-          }
-          if (e.tags && e.tags.highway) {
-            const w = ['primary','secondary','trunk'].includes(e.tags.highway) ? 14 : 8;
-            for (let i = 0; i < pts.length - 1; i++) {
-              const dx = pts[i+1].x - pts[i].x, dz = pts[i+1].z - pts[i].z, len = Math.hypot(dx, dz);
-              if (len < 0.5) continue;
-              const seg = new THREE.Mesh(new THREE.PlaneGeometry(w, len), rMat);
-              seg.rotation.x = -Math.PI / 2; seg.rotation.z = -Math.atan2(dx, dz);
-              seg.position.set((pts[i].x + pts[i+1].x)/2, 0.02, (pts[i].z + pts[i+1].z)/2);
-              scene.add(seg);
-            }
-          }
-        });
-      } catch (e) {}
-    }
-    loadOSM();
+        // Разметка
+        for (let s = -480; s <= 480; s += 16) {
+          const sz = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 7), stripeMat);
+          sz.rotation.x = -Math.PI / 2;
+          sz.position.set(pos, 0.03, s);
+          cityGroup.add(sz);
 
-    document.getElementById('play-btn').onclick = () => {
-      document.getElementById('menu').style.display = 'none';
-      document.getElementById('hud').style.display = 'flex';
-      document.getElementById('controls').style.display = 'flex';
-      playing = true;
-    };
-    document.getElementById('garage-btn').onclick = () => {
-      playing = false; speed = 0;
-      document.getElementById('menu').style.display = 'flex';
-      document.getElementById('hud').style.display = 'none';
-      document.getElementById('controls').style.display = 'none';
-    };
-
-    const keys = {};
-    onkeydown = (e) => keys[e.code] = true;
-    onkeyup = (e) => keys[e.code] = false;
-    ['up','down','left','right'].forEach(id => {
-      const el = document.getElementById(id);
-      el.ontouchstart = (e) => { e.preventDefault(); keys[id] = true; };
-      el.ontouchend = (e) => { e.preventDefault(); keys[id] = false; };
-    });
-
-    function loop() {
-      requestAnimationFrame(loop);
-      if (playing) {
-        if (keys.up || keys.ArrowUp || keys.KeyW) speed += 0.018;
-        if (keys.down || keys.ArrowDown || keys.KeyS) speed -= 0.018;
-        speed = Math.max(-sel.max/2, Math.min(sel.max, speed * 0.98));
-        if (Math.abs(speed) > 0.01) {
-          const d = speed > 0 ? 1 : -1;
-          if (keys.left || keys.ArrowLeft || keys.KeyA) carBox.rotation.y += 0.035 * d;
-          if (keys.right || keys.ArrowRight || keys.KeyD) carBox.rotation.y -= 0.035 * d;
+          const sx = new THREE.Mesh(new THREE.PlaneGeometry(7, 0.35), stripeMat);
+          sx.rotation.x = -Math.PI / 2;
+          sx.position.set(s, 0.03, pos);
+          cityGroup.add(sx);
         }
-        carBox.position.x -= Math.sin(carBox.rotation.y) * speed;
-        carBox.position.z -= Math.cos(carBox.rotation.y) * speed;
-        document.getElementById('speed-val').textContent = Math.round(Math.abs(speed) * 140);
-        const off = new THREE.Vector3(0, 4.2, 9.5).applyMatrix4(carBox.matrixWorld);
-        camera.position.lerp(off, 0.12);
-        camera.lookAt(carBox.position.x, 1.4, carBox.position.z);
-      } else {
-        const t = Date.now() * 0.0005;
-        camera.position.set(carBox.position.x + Math.sin(t)*7.5, 3, carBox.position.z + Math.cos(t)*7.5);
+      }
+
+      // Кварталы домов между дорогами
+      for (let gx = -4; gx <= 3; gx++) {
+        for (let gz = -4; gz <= 3; gz++) {
+          const cx = gx * blockSize + blockSize / 2;
+          const cz = gz * blockSize + blockSize / 2;
+          const h = 12 + ((Math.abs(gx * 7 + gz * 13) % 5) * 6);
+          const geo = new THREE.BoxGeometry(blockSize - roadW - 10, h, blockSize - roadW - 10);
+          const b = new THREE.Mesh(geo, wallMats[Math.abs(gx + gz) % wallMats.length]);
+          b.position.set(cx, h / 2, cz);
+          b.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat));
+          cityGroup.add(b);
+        }
+      }
+    }
+    buildStarterCity();
+
+    // 3. Попытка подгрузить реальный Ташкент (OpenStreetMap)
+    async function tryLoadRealTashkent() {
+      log.textContent = 'Подгрузка улиц Ташкента...';
+      const LAT = 41.3111, LON = 69.2797, RADIUS = 700;
+      const q = `[out:json][timeout:15];(way["building"](around:${RADIUS},${LAT},${LON});way["highway"~"^(primary|secondary|tertiary|residential)$"](around:${RADIUS},${LAT},${LON}););out body;>;out skel qt;`;
+      const mirrors = [
+        'https://' + 'overpass-api.de/api/interpreter',
+        'https://' + 'overpass.kumi.systems/api/interpreter'
+      ];
+
+      for (const url of mirrors) {
+        try {
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'data=' + encodeURIComponent(q)
+          });
+          if (!res.ok) continue;
+          const data = await res.json();
+          if (!data.elements || data.elements.length === 0) continue;
+
+          // Если OSM ответил — убираем стартовый город и строим реальный Ташкент
+          scene.remove(cityGroup);
+
+          const nodes = {};
+          data.elements.forEach(e => { if (e.type === 'node') nodes[e.id] = e; });
+          const bMat = new THREE.MeshStandardMaterial({ color: 0xe2dbd0 });
+          const edgeMat = new THREE.LineBasicMaterial({ color: 0x888075 });
+          const rMat = new THREE.MeshStandardMaterial({ color: 0x26282a });
+          const mLat = 111132, mLon = 111320 * Math.cos(LAT * Math.PI / 180);
+
+          data.elements.forEach(e => {
+            if (e.type !== 'way' || !e.nodes) return;
+            const pts = e.nodes.map(id => nodes[id]).filter(Boolean).map(n => ({
+              x: (n.lon - LON) * mLon,
+              z: -(n.lat - LAT) * mLat
+            }));
+
+            if (e.tags && e.tags.building && pts.length >= 3) {
+              const sh = new THREE.Shape();
+              sh.moveTo(pts[0].x, -pts[0].z);
+              for (let i = 1; i < pts.length; i++) sh.lineTo(pts[i].x, -pts[i].z);
+              const h = (parseInt(e.tags['building:levels']) || 4) * 3.5;
+              const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false });
+              g.rotateX(-Math.PI / 2);
+              const m = new THREE.Mesh(g, bMat);
+              m.add(new THREE.LineSegments(new THREE.EdgesGeometry(g), edgeMat));
+              scene.add(m);
+            }
+
+            if (e.tags && e.tags.highway) {
+              const w = ['primary', 'secondary'].includes(e.tags.highway) ? 15 : 9;
+              for (let i = 0; i < pts.length - 1; i++) {
+                const dx = pts[i+1].x - pts[i].x, dz = pts[i+1].z - pts[i].z, len = Math.hypot(dx, dz);
+                if (len < 0.5) continue;
+const seg = new THREE.Mesh(new THREE.PlaneGeometry(w, len + 1), rMat);
+seg.rotation.x = -Math.PI / 2;
+seg.rotation.z = Math.atan2(dx, dz);
+seg.position.set((pts[i].x + pts[i+1].x)/2, 0.02, (pts[i].z + pts[i+1].z)/2);
+scene.add(seg);
+}
+}
+});
+log.textContent = 'Реальный Ташкент загружен!';
+setTimeout(() => log.style.display = 'none', 2000);
+return;
+} catch (err) {}
+}
+log.textContent = 'Загружен город (OSM сервер занят)';
+setTimeout(() => log.style.display = 'none', 2500);
+}
+tryLoadRealTashkent();
+// 4. Загрузка твоих 3D-машин с авто-подбором имени папки
+const carBox = new THREE.Group();
+scene.add(carBox);
+const loader = THREE.GLTFLoader ? new THREE.GLTFLoader() : null;
+function loadCar(c, pathIndex = 0) {
+if (pathIndex === 0) {
+while (carBox.children.length) carBox.remove(carBox.children[0]);
+const fb = new THREE.Mesh(new THREE.BoxGeometry(2, 1.1, 4.2), new THREE.MeshStandardMaterial({ color: c.color }));
+fb.position.y = 0.55;
+fb.name = 'fallback';
+carBox.add(fb);
+}
+if (!loader || pathIndex >= c.paths.length) {
+log.style.display = 'block';
+log.textContent = Проверь имя папки для ${c.name} в models/;
+return;
+}
+const currentPath = c.paths[pathIndex];
+loader.load(
+currentPath,
+(gltf) => {
+const fb = carBox.getObjectByName('fallback');
+if (fb) carBox.remove(fb);
+const m = gltf.scene;
+const b = new THREE.Box3().setFromObject(m);
+const s = b.getSize(new THREE.Vector3());
+const max = Math.max(s.x, s.y, s.z);
+if (max > 0) m.scale.setScalar(4.4 / max);
+const sb = new THREE.Box3().setFromObject(m);
+const ctr = sb.getCenter(new THREE.Vector3());
+m.position.set(-ctr.x, -sb.min.y, -ctr.z);
+m.rotation.y = c.rot;
+carBox.add(m);
+log.style.display = 'block';
+log.textContent = Загружена: ${c.name};
+setTimeout(() => log.style.display = 'none', 1500);
+},
+undefined,
+() => loadCar(c, pathIndex + 1) // Пробуем следующий вариант пути
+);
+}
+const list = document.getElementById('car-list');
+CARS.forEach((c, i) => {
+const b = document.createElement('button');
+b.className = 'car-btn' + (i === 0 ? ' active' : '');
+b.textContent = c.name;
+b.onclick = () => {
+document.querySelectorAll('.car-btn').forEach(x => x.classList.remove('active'));
+b.classList.add('active');
+sel = c;
+loadCar(c, 0);
+};
+list.appendChild(b);
+});
+loadCar(sel, 0);
+// 5. Меню и управление
+document.getElementById('play-btn').onclick = () => {
+document.getElementById('menu').style.display = 'none';
+document.getElementById('hud').style.display = 'flex';
+document.getElementById('controls').style.display = 'flex';
+playing = true;
+};
+document.getElementById('garage-btn').onclick = () => {
+playing = false; speed = 0;
+document.getElementById('menu').style.display = 'flex';
+document.getElementById('hud').style.display = 'none';
+document.getElementById('controls').style.display = 'none';
+};
+const keys = {};
+onkeydown = (e) => keys[e.code] = true;
+onkeyup = (e) => keys[e.code] = false;
+['up', 'down', 'left', 'right'].forEach(id => {
+const el = document.getElementById(id);
+el.ontouchstart = (e) => { e.preventDefault(); keys[id] = true; };
+el.ontouchend = (e) => { e.preventDefault(); keys[id] = false; };
+});
+function loop() {
+requestAnimationFrame(loop);
+if (playing) {
+if (keys.up || keys.ArrowUp || keys.KeyW) speed += 0.018;
+if (keys.down || keys.ArrowDown || keys.KeyS) speed -= 0.018;
+speed = Math.max(-sel.max / 2, Math.min(sel.max, speed * 0.98));
+if (Math.abs(speed) > 0.01) {
+const d = speed > 0 ? 1 : -1;
+if (keys.left || keys.ArrowLeft || keys.KeyA) carBox.rotation.y += 0.035 * d;
+if (keys.right || keys.ArrowRight || keys.KeyD) carBox.rotation.y -= 0.035 * d;
+}
+carBox.position.x -= Math.sin(carBox.rotation.y) * speed;
+carBox.position.z -= Math.cos(carBox.rotation.y) * speed;
+document.getElementById('speed-val').textContent = Math.round(Math.abs(speed) * 140);
+const off = new THREE.Vector3(0, 4.2, 9.5).applyMatrix4(carBox.matrixWorld);
+camera.position.lerp(off, 0.12);
+camera.lookAt(carBox.position.x, 1.4, carBox.position.z);
+} else {
+const t = Date.now() * 0.0005;
+camera.position.set(carBox.position.x + Math.sin(t) * 7.5, 3, carBox.position.z + Math.cos(t) * 7.5);
 camera.lookAt(carBox.position.x, 1, carBox.position.z);
 }
 renderer.render(scene, camera);
 }
-onresize = () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); };
+onresize = () => {
+camera.aspect = innerWidth / innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(innerWidth, innerHeight);
+};
 loop();
-      </script>
+  </script>
 </body>
 </html>
 
