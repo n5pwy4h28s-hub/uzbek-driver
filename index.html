@@ -59,7 +59,6 @@
     }
     .ctrl-btn:active { background: rgba(0, 210, 255, 0.5); }
   </style>
-  <!-- Локальные пути к файлам в твоём репозитории -->
   <script src="./three.min.js"></script>
   <script src="./GLTFLoader.js"></script>
 </head>
@@ -93,7 +92,7 @@
   <script>
     const loadingEl = document.getElementById('loading');
 
-    window.onerror = (msg) => {
+    window.onerror = function(msg) {
       loadingEl.style.display = 'block';
       loadingEl.textContent = 'Ошибка: ' + msg;
       loadingEl.style.color = '#ff5555';
@@ -105,9 +104,6 @@
     } else {
       loadingEl.textContent = 'Загрузка карты Ташкента...';
 
-      // ==========================================
-      // 1. ЛОКАЛЬНЫЕ ПУТИ К ТВОИМ МОДЕЛЯМ В ПАПКЕ models/
-      // ==========================================
       const CARS = [
         { name: 'Cobalt',  file: './models/cobalt/scene.gltf', maxSpeed: 1.15, color: 0xffffff, rotationY: 0 },
         { name: 'Gentra',  file: './models/gentra/scene.gltf', maxSpeed: 1.20, color: 0x111111, rotationY: 0 },
@@ -121,9 +117,6 @@
       let selectedCar = CARS[0];
       let isPlaying = false;
 
-      // ==========================================
-      // 2. СЦЕНА, КАМЕРА И СВЕТ
-      // ==========================================
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x87ceeb);
       scene.fog = new THREE.Fog(0x87ceeb, 100, 600);
@@ -148,18 +141,15 @@
       ground.position.y = -0.05;
       scene.add(ground);
 
-      // ==========================================
-      // 3. КАРТА ТАШКЕНТА (OPENSTREETMAP)
-      // ==========================================
       function latLonToMeters(lat, lon) {
         const x = (lon - CENTER_LON) * 111320 * Math.cos(CENTER_LAT * Math.PI / 180);
         const z = -(lat - CENTER_LAT) * 110540;
-        return { x, z };
+        return { x: x, z: z };
       }
 
       async function loadTashkentMap() {
         const api = 'https://' + 'overpass-api.de/api/interpreter';
-        const query = `[out:json][timeout:25];(way["building"](around:${RADIUS_METERS},${CENTER_LAT},${CENTER_LON});way["highway"](around:${RADIUS_METERS},${CENTER_LAT},${CENTER_LON}););out body;>;out skel qt;`;
+        const query = '[out:json][timeout:25];(way["building"](around:' + RADIUS_METERS + ',' + CENTER_LAT + ',' + CENTER_LON + ');way["highway"](around:' + RADIUS_METERS + ',' + CENTER_LAT + ',' + CENTER_LON + '););out body;>;out skel qt;';
         try {
           const response = await fetch(api, {
             method: 'POST',
@@ -169,16 +159,16 @@
           const data = await response.json();
 
           const nodes = {};
-          data.elements.forEach(el => {
+          data.elements.forEach(function(el) {
             if (el.type === 'node') nodes[el.id] = { lat: el.lat, lon: el.lon };
           });
 
           const buildingMat = new THREE.MeshStandardMaterial({ color: 0xd9d2c5, roughness: 0.8 });
           const roadMat = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.9 });
 
-          data.elements.forEach(el => {
+          data.elements.forEach(function(el) {
             if (el.type !== 'way' || !el.nodes) return;
-            const points = el.nodes.map(id => nodes[id]).filter(Boolean).map(n => latLonToMeters(n.lat, n.lon));
+            const points = el.nodes.map(function(id) { return nodes[id]; }).filter(Boolean).map(function(n) { return latLonToMeters(n.lat, n.lon); });
             if (points.length < 2) return;
 
             if (el.tags && el.tags.building && points.length >= 3) {
@@ -214,18 +204,15 @@
           });
 
           loadingEl.textContent = 'Ташкент загружен!';
-          setTimeout(() => { loadingEl.style.display = 'none'; }, 2000);
+          setTimeout(function() { loadingEl.style.display = 'none'; }, 2000);
         } catch (err) {
           loadingEl.textContent = 'Карта OSM временно недоступна';
-          setTimeout(() => { loadingEl.style.display = 'none'; }, 3000);
+          setTimeout(function() { loadingEl.style.display = 'none'; }, 3000);
         }
       }
 
       loadTashkentMap();
 
-      // ==========================================
-      // 4. ГАРАЖ И ЗАГРУЗКА МОДЕЛЕЙ
-      // ==========================================
       const carContainer = new THREE.Group();
       scene.add(carContainer);
 
@@ -242,26 +229,29 @@
         carContainer.add(fallback);
 
         if (!loader) {
-loadingEl.style.display = 'block';
-loadingEl.textContent = 'GLTFLoader не подключился';
-return;
-}
-loader.load(
-carData.file,
-(gltf) => {
-carContainer.remove(fallback);
-const model = gltf.scene;
-const box = new THREE.Box3().setFromObject(model);
-const size = box.getSize(new THREE.Vector3());
-const maxDim = Math.max(size.x, size.y, size.z);
-if (maxDim > 0) model.scale.setScalar(4.4 / maxDim);
+          loadingEl.style.display = 'block';
+          loadingEl.textContent = 'GLTFLoader не подключился';
+          return;
+        }
+
+        loader.load(
+          carData.file,
+          function(gltf) {
+            carContainer.remove(fallback);
+            const model = gltf.scene;
+
+            const box = new THREE.Box3().setFromObject(model);
+            const size = box.getSize(new THREE.Vector3());
+            const maxDim = Math.max(size.x, size.y, size.z);
+            if (maxDim > 0) model.scale.setScalar(4.4 / maxDim);
+
 const scaledBox = new THREE.Box3().setFromObject(model);
 const center = scaledBox.getCenter(new THREE.Vector3());
 model.position.x -= center.x;
 model.position.z -= center.z;
 model.position.y -= scaledBox.min.y;
 model.rotation.y = carData.rotationY;
-model.traverse((node) => {
+model.traverse(function(node) {
 if (node.isMesh) {
 node.castShadow = true;
 node.receiveShadow = true;
@@ -270,19 +260,19 @@ node.receiveShadow = true;
 carContainer.add(model);
 },
 undefined,
-() => {
+function() {
 loadingEl.style.display = 'block';
-loadingEl.textContent = Не найден файл: ${carData.file};
+loadingEl.textContent = 'Не найден файл: ' + carData.file;
 }
 );
 }
 const carListEl = document.getElementById('car-list');
-CARS.forEach((car, index) => {
+CARS.forEach(function(car, index) {
 const btn = document.createElement('button');
 btn.className = 'car-btn' + (index === 0 ? ' active' : '');
 btn.textContent = car.name;
-btn.onclick = () => {
-document.querySelectorAll('.car-btn').forEach(b => b.classList.remove('active'));
+btn.onclick = function() {
+document.querySelectorAll('.car-btn').forEach(function(b) { b.classList.remove('active'); });
 btn.classList.add('active');
 selectedCar = car;
 loadCarModel(car);
@@ -294,40 +284,37 @@ const menuEl = document.getElementById('menu');
 const hudEl = document.getElementById('hud');
 const controlsEl = document.getElementById('controls');
 const speedValEl = document.getElementById('speed-val');
-document.getElementById('play-btn').onclick = () => {
+document.getElementById('play-btn').onclick = function() {
 menuEl.style.display = 'none';
 hudEl.style.display = 'flex';
 controlsEl.style.display = 'flex';
 isPlaying = true;
 };
-document.getElementById('garage-btn').onclick = () => {
+document.getElementById('garage-btn').onclick = function() {
 isPlaying = false;
 speed = 0;
 menuEl.style.display = 'flex';
 hudEl.style.display = 'none';
 controlsEl.style.display = 'none';
 };
-// ==========================================
-// 5. УПРАВЛЕНИЕ И ФИЗИКА
-// ==========================================
 const keys = { up: false, down: false, left: false, right: false };
-window.addEventListener('keydown', (e) => {
+window.addEventListener('keydown', function(e) {
 if (['ArrowUp', 'w', 'W', 'ц', 'Ц'].includes(e.key)) keys.up = true;
 if (['ArrowDown', 's', 'S', 'ы', 'Ы'].includes(e.key)) keys.down = true;
 if (['ArrowLeft', 'a', 'A', 'ф', 'Ф'].includes(e.key)) keys.left = true;
 if (['ArrowRight', 'd', 'D', 'в', 'В'].includes(e.key)) keys.right = true;
 });
-window.addEventListener('keyup', (e) => {
+window.addEventListener('keyup', function(e) {
 if (['ArrowUp', 'w', 'W', 'ц', 'Ц'].includes(e.key)) keys.up = false;
 if (['ArrowDown', 's', 'S', 'ы', 'Ы'].includes(e.key)) keys.down = false;
 if (['ArrowLeft', 'a', 'A', 'ф', 'Ф'].includes(e.key)) keys.left = false;
 if (['ArrowRight', 'd', 'D', 'в', 'В'].includes(e.key)) keys.right = false;
 });
-const bindTouch = (id, key) => {
+function bindTouch(id, key) {
 const btn = document.getElementById(id);
-btn.addEventListener('touchstart', (e) => { e.preventDefault(); keys[key] = true; });
-btn.addEventListener('touchend', (e) => { e.preventDefault(); keys[key] = false; });
-};
+btn.addEventListener('touchstart', function(e) { e.preventDefault(); keys[key] = true; });
+btn.addEventListener('touchend', function(e) { e.preventDefault(); keys[key] = false; });
+}
 bindTouch('up', 'up');
 bindTouch('down', 'down');
 bindTouch('left', 'left');
@@ -364,7 +351,7 @@ camera.lookAt(carContainer.position.x, carContainer.position.y + 1, carContainer
 }
 renderer.render(scene, camera);
 }
-window.addEventListener('resize', () => {
+window.addEventListener('resize', function() {
 camera.aspect = window.innerWidth / window.innerHeight;
 camera.updateProjectionMatrix();
 renderer.setSize(window.innerWidth, window.innerHeight);
