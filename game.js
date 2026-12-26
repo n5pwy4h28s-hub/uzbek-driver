@@ -10,10 +10,9 @@ const CARS = [
   { name: 'Nexia 2', file: './nexia2/scene.gltf', maxSpeed: 1.05, color: 0xcccccc, rotationY: 0 }
 ];
 
-// Координаты центра Ташкента (Сквер Амира Темура)
 const CENTER_LAT = 41.3111;
 const CENTER_LON = 69.2797;
-const RADIUS_METERS = 700;
+const RADIUS_METERS = 650;
 
 let selectedCar = CARS[0];
 let isPlaying = false;
@@ -23,7 +22,7 @@ let isPlaying = false;
 // ==========================================
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87ceeb);
-scene.fog = new THREE.Fog(0x87ceeb, 100, 650);
+scene.fog = new THREE.Fog(0x87ceeb, 100, 600);
 
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1500);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -37,7 +36,6 @@ dirLight.position.set(100, 200, 100);
 dirLight.castShadow = true;
 scene.add(dirLight);
 
-// Земля города
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(5000, 5000),
   new THREE.MeshStandardMaterial({ color: 0x4b5d46 })
@@ -57,21 +55,13 @@ function latLonToMeters(lat, lon) {
 
 async function loadTashkentMap() {
   const loadingEl = document.getElementById('loading');
-  const query = `
-    [out:json][timeout:25];
-    (
-      way["building"](around:${RADIUS_METERS},${CENTER_LAT},${CENTER_LON});
-      way["highway"](around:${RADIUS_METERS},${CENTER_LAT},${CENTER_LON});
-    );
-    out body;
-    >;
-    out skel qt;
-  `;
+  const query = `[out:json][timeout:25];(way["building"](around:${RADIUS_METERS},${CENTER_LAT},${CENTER_LON});way["highway"](around:${RADIUS_METERS},${CENTER_LAT},${CENTER_LON}););out body;>;out skel qt;`;
 
   try {
     const response = await fetch('https://overpass-api.de', {
       method: 'POST',
-      body: query
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'data=' + encodeURIComponent(query)
     });
     const data = await response.json();
 
@@ -93,7 +83,6 @@ async function loadTashkentMap() {
 
       if (points.length < 2) return;
 
-      // Здания
       if (el.tags && el.tags.building && points.length >= 3) {
         const shape = new THREE.Shape();
         shape.moveTo(points[0].x, -points[0].z);
@@ -113,7 +102,6 @@ async function loadTashkentMap() {
         scene.add(mesh);
       }
 
-      // Дороги
       if (el.tags && el.tags.highway) {
         const roadWidth = ['primary', 'secondary', 'trunk'].includes(el.tags.highway) ? 14 : 8;
         for (let i = 0; i < points.length - 1; i++) {
@@ -134,10 +122,11 @@ async function loadTashkentMap() {
     });
 
     loadingEl.textContent = 'Ташкент загружен!';
-    setTimeout(() => loadingEl.style.display = 'none', 2500);
+    setTimeout(() => { loadingEl.style.display = 'none'; }, 2000);
   } catch (err) {
     console.error('Ошибка загрузки OSM:', err);
-    loadingEl.textContent = 'Карта не загрузилась (проверь сеть)';
+    loadingEl.textContent = 'Карта OSM временно недоступна';
+    setTimeout(() => { loadingEl.style.display = 'none'; }, 3000);
   }
 }
 
@@ -168,7 +157,6 @@ function loadCarModel(carData) {
       carContainer.remove(fallback);
       const model = gltf.scene;
 
-      // Авто-масштаб под длину машины ~4.4 метра
       const box = new THREE.Box3().setFromObject(model);
       const size = box.getSize(new THREE.Vector3());
       const maxDim = Math.max(size.x, size.y, size.z);
@@ -176,7 +164,6 @@ function loadCarModel(carData) {
         model.scale.setScalar(4.4 / maxDim);
       }
 
-      // Выравнивание по центру и постановка колёс ровно на дорогу (y = 0)
       const scaledBox = new THREE.Box3().setFromObject(model);
       const center = scaledBox.getCenter(new THREE.Vector3());
       model.position.x -= center.x;
@@ -198,7 +185,6 @@ function loadCarModel(carData) {
   );
 }
 
-// Генерация кнопок выбора машин
 const carListEl = document.getElementById('car-list');
 CARS.forEach((car, index) => {
   const btn = document.createElement('button');
@@ -215,7 +201,6 @@ CARS.forEach((car, index) => {
 
 loadCarModel(selectedCar);
 
-// Кнопки интерфейса
 const menuEl = document.getElementById('menu');
 const hudEl = document.getElementById('hud');
 const controlsEl = document.getElementById('controls');
@@ -290,16 +275,14 @@ function animate() {
 
     speedValEl.textContent = Math.round(Math.abs(speed) * 140);
 
-    // Плавная камера за машиной
     const cameraOffset = new THREE.Vector3(0, 4.2, 9.5);
     cameraOffset.applyMatrix4(carContainer.matrixWorld);
     camera.position.lerp(cameraOffset, 0.12);
     camera.lookAt(carContainer.position.x, carContainer.position.y + 1.4, carContainer.position.z);
   } else {
-// Вращение камеры в гараже
-const time = Date.now() * 0.0005;
-camera.position.x = carContainer.position.x + Math.sin(time) * 7.5;
-camera.position.z = carContainer.position.z + Math.cos(time) * 7.5;
+    const time = Date.now() * 0.0005;
+    camera.position.x = carContainer.position.x + Math.sin(time) * 7.5;
+    camera.position.z = carContainer.position.z + Math.cos(time) * 7.5;
 camera.position.y = carContainer.position.y + 3;
 camera.lookAt(carContainer.position.x, carContainer.position.y + 1, carContainer.position.z);
 }
